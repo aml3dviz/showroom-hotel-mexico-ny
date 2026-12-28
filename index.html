@@ -1,0 +1,155 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hotel Arena Blanca</title>
+<meta name="claude:search" content="Tour aéreo interactivo en formato vertical de Hotel Arena Blanca. Se entra desde una portada, se gira entre vistas con videos de transición y en algunas se alterna entre día y noche.">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#fff;--glass:rgba(8,24,34,.5);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;container-type:size;font-family:system-ui,sans-serif}
+#stage{position:relative;width:min(100cqw,80cqh);aspect-ratio:4/5;overflow:hidden;container-type:inline-size;user-select:none;-webkit-user-select:none}
+#stage>img:not(#x),#stage>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+video{opacity:0}video.on{opacity:1}
+#night{opacity:0;transition:opacity .35s}#night.on{opacity:1}
+button{position:absolute;border:1px solid rgba(255,255,255,.55);background:var(--glass);color:var(--ink);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:999px;cursor:pointer;touch-action:manipulation;font:500 17px system-ui,sans-serif}
+button[hidden]{display:none}
+#enter{left:50%;bottom:8%;transform:translateX(-50%);padding:14px 34px;white-space:nowrap}
+.arrow{top:50%;transform:translateY(-50%);width:54px;height:54px;font-size:30px;line-height:1}
+#prev{left:4%}#next{right:4%}
+#mode{top:3%;right:4%;display:flex;padding:3px;gap:2px;background:rgba(40,40,40,.45);border-color:rgba(255,255,255,.2)}
+#mode[hidden]{display:none}
+#mode span{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:#bbb}
+#mode svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#mode[aria-checked=false] span:first-child,#mode[aria-checked=true] span:last-child{background:#d4d4d4;color:#333}
+#ver{left:50%;top:22%;transform:translateX(-50%);padding:10px 24px;white-space:nowrap;background:rgba(40,40,40,.55)}
+[hidden]{display:none!important}
+.floor{position:absolute;left:13.9%;width:66.9%;height:2.69%;padding:0;border-radius:2px;border:2px solid transparent;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:2.6cqw;transition:background .15s,border-color .15s;color:transparent}
+.floor:hover,.floor:focus-visible,.floor.sel{border-color:#fff;background:rgba(255,255,255,.28);color:#fff;text-shadow:0 0 3px #000}
+#hint{position:absolute;top:22%;width:100%;text-align:center;font-size:3.8cqw;text-shadow:0 1px 4px #000a;pointer-events:none}
+#plan{position:absolute;left:2.3%;width:95.2%;top:8.3%}
+#plan img{display:block;width:100%}
+.unit{border-radius:0;border:2px solid transparent;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;top:26%;height:74%}
+.unit b{position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);background:#222d;color:#fff;border-radius:99px;padding:.15em .5em;font:600 3cqw system-ui,sans-serif}
+.unit.sel{border-color:#fff;outline:2px solid #222;background:rgba(255,255,255,.15)}
+.unit.sel b{background:#fff;color:#111}
+#close{right:4%;top:2.5%;width:34px;height:34px;background:rgba(40,40,40,.55)}
+#card{position:absolute;left:4%;right:4%;bottom:3%;display:flex;gap:3cqw;align-items:center;padding:3cqw;border-radius:14px;background:rgba(20,20,20,.82);font-size:3.4cqw;line-height:1.4}
+#card h2{margin:0 0 .2em;font-size:5cqw}
+#card p{margin:0}
+#crop{flex:none;width:30cqw;background:#fff url(plan.webp) no-repeat;border-radius:8px}
+</style></head><body>
+<main id="stage">
+<img id="day" src="iG.jpg" alt="Vista aérea del proyecto">
+<img id="night" alt="">
+<button id="enter">Recorrer el proyecto</button>
+<button id="prev" class="arrow" aria-label="Girar a la izquierda" hidden>‹</button>
+<button id="next" class="arrow" aria-label="Girar a la derecha" hidden>›</button>
+<button id="mode" role="switch" aria-label="Vista nocturna" aria-checked="false" hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.500 4a8.500 8.500 0 1 0 10.5 10.500z"/></svg></span></button>
+<button id="ver" hidden>Ver plantas</button>
+<div id="floors" hidden></div>
+<div id="hint" hidden>Tocá un piso</div>
+<div id="plan" hidden><img src="plan.webp" alt="Plano de planta tipo"></div>
+<button id="close" aria-label="Cerrar plantas" hidden>✕</button>
+<div id="card" hidden><div id="crop"></div><div><h2 id="uname"></h2><p id="udesc"></p></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), day=$('day'), night=$('night'), mode=$('mode');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let view=null,busy=false;
+const clips={};
+for(const n of ['g0','v01','r01','v12','r12','v23','r23','v34','r34','v40','r40']){
+  const v=document.createElement('video');
+  v.muted=true;v.playsInline=true;v.preload='none';v.src=n+'.mp4';
+  $('stage').insertBefore(v,$('enter'));clips[n]=v;
+}
+function neighbours(){
+  return view===null?['g0']:['v'+view+(view+1)%5,'r'+(view+4)%5+view];
+}
+function preload(){
+  for(const n of neighbours()){const v=clips[n];if(v.preload!=='auto'){v.preload='auto';v.load();}}
+}
+function ui(){
+  const inside=view!==null, hasNight=view===0||view===4;
+  $('enter').hidden=inside||busy;
+  $('prev').hidden=$('next').hidden=!inside||busy;
+  mode.hidden=!hasNight||busy;
+  if(busy)reset();
+  plans();
+}
+
+// plantas: medidas de cada unidad sobre el plano original (izquierda, derecha)
+const PW=2484,PX=16.25,PY=22.5,PH=827.5;
+const T=(d,b)=>`Estar, comedor, cocina y balcón<br>${d} · ${b}<br>Sauna húmedo`;
+const units=[['A',17,606,T('3 dormitorios','3 baños')],['B',606,1196,T('3 dormitorios','3 baños')],['C',1196,1644,T('2 dormitorios','2 baños')],['D',1644,1923,T('1 dormitorio','1 baño')],['E',1923,2515,T('3 dormitorios','3 baños')]];
+let open=false,floor=null,unit=null;
+for(let n=7;n>=1;n--){
+  const b=document.createElement('button');b.className='floor';b.textContent='Piso '+n;
+  b.style.top=(875+(7-n)*57.6)/2156*100+'%';
+  b.onclick=()=>{floor=n;unit=null;plans();};
+  $('floors').appendChild(b);
+}
+for(const u of units){
+  const b=document.createElement('button');b.className='unit';
+  b.style.left=(u[1]-PX)/PW*100+'%';b.style.width=(u[2]-u[1])/PW*100+'%';
+  b.innerHTML='<b></b>';b.onclick=()=>{unit=u;plans();};
+  $('plan').appendChild(b);u.push(b);
+}
+function plans(){
+  const here=view===3&&!busy;
+  $('ver').hidden=!here||open;
+  $('floors').hidden=$('close').hidden=!here||!open;
+  $('hint').hidden=!here||!open||floor!==null;
+  $('plan').hidden=!here||floor===null;
+  $('card').hidden=!here||!unit;
+  [...$('floors').children].forEach((b,i)=>b.classList.toggle('sel',floor===7-i));
+  for(const u of units){u[4].firstChild.textContent=floor+u[0];u[4].setAttribute('aria-label','Unidad '+floor+u[0]);u[4].classList.toggle('sel',u===unit);}
+  if(unit){
+    $('uname').textContent='Unidad '+floor+unit[0];$('udesc').innerHTML=unit[3];
+    const w=unit[2]-unit[1],h=602,c=$('crop').style;
+    c.aspectRatio=w+'/'+h;
+    c.backgroundSize=PW/w*100+'% auto';
+    c.backgroundPosition=(unit[1]-PX)/(PW-w)*100+'% '+(238-PY)/(PH-h)*100+'%';
+  }
+}
+function reset(){open=false;floor=unit=null;}
+$('ver').onclick=()=>{open=true;plans();};
+$('close').onclick=()=>{reset();plans();};
+function setNight(on){
+  mode.setAttribute('aria-checked',on);night.classList.toggle('on',on);
+}
+function playClip(v){
+  return new Promise(done=>{
+    let over=false,timer;
+    const end=()=>{if(over)return;over=true;clearTimeout(timer);done();};
+    v.onended=v.onerror=end;
+    v.onplaying=()=>{v.classList.add('on');clearTimeout(timer);timer=setTimeout(end,9000);};
+    timer=setTimeout(end,15000);
+    v.currentTime=0;
+    v.defaultPlaybackRate=v.playbackRate=3;
+    v.play().catch(end);
+  });
+}
+async function go(name,target){
+  if(busy)return;busy=true;ui();
+  const v=clips[name];
+  if(mode.getAttribute('aria-checked')==='true'){
+    // desbloquea el video dentro del toque antes de esperar el fundido (iOS)
+    v.play().then(()=>v.pause()).catch(()=>{});
+    setNight(false);await wait(380);
+  }
+  await playClip(v);
+  view=target;
+  day.src='i'+view+'.jpg';
+  try{await day.decode();}catch(e){}
+  if(view===0||view===4){night.src='in'+view+'.jpg';}else{night.removeAttribute('src');}
+  v.classList.remove('on');v.pause();
+  busy=false;ui();preload();
+}
+night.style.visibility='hidden';
+night.onload=()=>night.style.visibility='';
+$('enter').onclick=()=>go('g0',0);
+$('next').onclick=()=>go('v'+view+(view+1)%5,(view+1)%5);
+$('prev').onclick=()=>go('r'+(view+4)%5+view,(view+4)%5);
+mode.onclick=()=>setNight(mode.getAttribute('aria-checked')!=='true');
+addEventListener('keydown',e=>{if(view===null)return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();});
+preload();
+</script></body></html>

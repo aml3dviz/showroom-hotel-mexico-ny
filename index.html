@@ -36,6 +36,24 @@ button[hidden]{display:none}
 #card h2{margin:0 0 .2em;font-size:5cqw}
 #card p{margin:0}
 #crop{flex:none;width:30cqw;background:#fff url(plan.webp) no-repeat;border-radius:8px}
+.dot{display:inline-block;width:.65em;height:.65em;border-radius:50%;margin-right:.3em;background:#999}
+.disponible{background:#2ecc71}.reservado{background:#f5c518}.no-disponible{background:#e5484d}
+#price{font-weight:700;font-size:4.4cqw}
+#go{position:static;margin-top:.6em;padding:.45em 1em;font-size:3.4cqw;white-space:nowrap;background:#ddd;color:#111}
+#go:disabled{background:transparent;color:#aaa;cursor:default}
+#tour{position:absolute;inset:0;background:#000;touch-action:none;cursor:grab}
+#gl{width:100%;height:100%;display:block}
+#tour button{background:rgba(70,70,70,.6)}
+#exit{left:4%;top:2.5%;width:34px;height:34px}
+#tmap{right:4%;top:2.5%;height:34px;padding:0 14px;font-size:14px}
+#map i:not(.on){display:none}
+#map{position:absolute;right:3%;top:calc(2.5% + 28px);width:34%;pointer-events:none}
+#map img{display:block;width:100%}
+#map i{position:absolute;width:9px;height:9px;margin:-6px;border-radius:50%;background:#d0d0d0;border:1.5px solid #555}
+#map i.on{width:13px;height:13px;margin:-8px;box-shadow:0 0 0 4px rgba(190,190,190,.65);border-color:#111}
+.spot{width:44px;height:44px;margin:-22px;padding:0;border:2px solid #fff!important}
+.spot::after{content:"";display:block;width:14px;height:14px;margin:auto;border-radius:50%;background:#ddd}
+.spot span{position:absolute;top:48px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#333c;border-radius:99px;padding:2px 9px;font-size:12px}
 </style></head><body>
 <main id="stage">
 <img id="day" src="iG.jpg" alt="Vista aérea del proyecto">
@@ -49,7 +67,10 @@ button[hidden]{display:none}
 <div id="hint" hidden>Tocá un piso</div>
 <div id="plan" hidden><img src="plan.webp" alt="Plano de planta tipo"></div>
 <button id="close" aria-label="Cerrar plantas" hidden>✕</button>
-<div id="card" hidden><div id="crop"></div><div><h2 id="uname"></h2><p id="udesc"></p></div></div>
+<div id="card" hidden><div id="crop"></div><div><h2 id="uname"></h2><p id="udesc"></p><p><span class="dot" id="udot"></span><span id="ustate"></span></p><p id="price"></p><button id="go"></button></div></div>
+<div id="tour" hidden><canvas id="gl"></canvas><div id="spots"></div>
+<div id="map"><img src="mapa.png" alt="Plano de la tipología C"></div>
+<button id="exit" aria-label="Salir del recorrido">✕</button><button id="tmap">Ocultar plano</button></div>
 </main>
 <script>
 const $=id=>document.getElementById(id), day=$('day'), night=$('night'), mode=$('mode');
@@ -101,9 +122,13 @@ function plans(){
   $('plan').hidden=!here||floor===null;
   $('card').hidden=!here||!unit;
   [...$('floors').children].forEach((b,i)=>b.classList.toggle('sel',floor===7-i));
-  for(const u of units){u[4].firstChild.textContent=floor+u[0];u[4].setAttribute('aria-label','Unidad '+floor+u[0]);u[4].classList.toggle('sel',u===unit);}
+  for(const u of units){const st=info(floor+u[0])[0];u[4].firstChild.innerHTML=floor?'<span class="dot '+st.replace(' ','-')+'"></span>'+floor+u[0]:'';u[4].setAttribute('aria-label','Unidad '+floor+u[0]);u[4].classList.toggle('sel',u===unit);}
   if(unit){
-    $('uname').textContent='Unidad '+floor+unit[0];$('udesc').innerHTML=unit[3];
+    const id=floor+unit[0],[st,pr]=info(id);
+    $('udot').className='dot '+st.replace(' ','-');$('ustate').textContent=st?st[0].toUpperCase()+st.slice(1):'Sin datos';
+    $('price').textContent=pr?'USD '+pr.toLocaleString('es-AR'):'Consultar precio';
+    $('go').textContent='Ingresar al recorrido 360';
+    $('uname').textContent='Unidad '+id;$('udesc').innerHTML=unit[3];
     const w=unit[2]-unit[1],h=602,c=$('crop').style;
     c.aspectRatio=w+'/'+h;
     c.backgroundSize=PW/w*100+'% auto';
@@ -111,8 +136,106 @@ function plans(){
   }
 }
 function reset(){open=false;floor=unit=null;}
-$('ver').onclick=()=>{open=true;plans();};
+$('ver').onclick=()=>{open=true;plans();loadSheet();};
 $('close').onclick=()=>{reset();plans();};
+
+// Pegar acá el link CSV de Google Sheets ("Publicar en la web"). Vacío = datos de ejemplo.
+const SHEET_URL='https://docs.google.com/spreadsheets/d/1OZhBVFb5wiMRaAJfKQ_wBKOCC6qxh3qO0tYxMW_3NDY/gviz/tq?tqx=out:csv';
+let data={'1A':['reservado',420000],'1B':['disponible',415000],'1C':['no disponible',310000],'1D':['disponible',195000],'1E':['disponible',430000],'2A':['disponible',428000],'2B':['disponible',423000],'2C':['reservado',318000],'2D':['disponible',203000],'2E':['no disponible',438000],'3A':['disponible',436000],'3B':['disponible',431000],'3C':['disponible',326000],'3D':['disponible',211000],'3E':['reservado',446000],'4A':['reservado',444000],'4B':['no disponible',439000],'4C':['disponible',334000],'4D':['disponible',219000],'4E':['disponible',454000],'5A':['disponible',452000],'5B':['disponible',447000],'5C':['reservado',342000],'5D':['no disponible',227000],'5E':['disponible',462000],'6A':['disponible',460000],'6B':['disponible',455000],'6C':['disponible',350000],'6D':['disponible',235000],'6E':['reservado',470000],'7A':['no disponible',468000],'7B':['disponible',463000],'7C':['disponible',358000],'7D':['disponible',243000],'7E':['disponible',478000]};
+function info(id){return data[id]||['',0];}
+async function loadSheet(){
+  if(!SHEET_URL)return;
+  try{
+    const r=await fetch(SHEET_URL,{cache:'no-store'});if(!r.ok)return;
+    const next={};
+    for(const line of (await r.text()).split(/\r?\n/).slice(1)){
+      const c=(line.match(/("[^"]*"|[^,]*)(,|$)/g)||[]).map(x=>x.replace(/,$/,'').replace(/"/g,'').trim());
+      if(!c[0])continue;
+      const st=(c[1]||'').toLowerCase();
+      next[c[0].toUpperCase()]=[['disponible','reservado','no disponible'].includes(st)?st:'',Number((c[2]||'').replace(/[.,]\d{1,2}$/,'').replace(/\D/g,''))];
+    }
+    if(!Object.keys(next).some(k=>/^[1-7][A-E]$/.test(k)))return;
+    data=next;plans();
+  }catch(e){}
+}
+// recorrido 360: posiciones en píxeles de cada panorámica (2576×1288)
+const SCENES={
+  estar:{img:'p_estar.jpg',yaw:0,map:[49,54],spots:[['dorm2',930,745,'Dormitorio'],['dorm',1690,750,'Dormitorio'],['balcon',20,790,'Balcón']]},
+  dorm:{img:'p_dorm.jpg',yaw:9,map:[72,57],spots:[['balcon',1355,800,'Balcón'],['estar',2385,790,'Estar · comedor']]},
+  dorm2:{img:'p_dorm.jpg',yaw:9,map:[27,58],spots:[['balcon',1355,800,'Balcón'],['estar',2385,790,'Estar · comedor']]},
+  balcon:{img:'p_balcon.jpg',yaw:-90,map:[61,86],spots:[['estar',1815,790,'Estar · comedor'],['dorm',2265,780,'Dormitorio']]}
+};
+const RAD=Math.PI/180,FOV=Math.tan(40*RAD),cv=$('gl');
+let gl,prog,scene,yaw=0,pitch=0,drag=null,loading=0;
+function initGL(){
+  gl=cv.getContext('webgl');if(!gl)return false;
+  prog=gl.createProgram();
+  const sh=(t,src)=>{const x=gl.createShader(t);gl.shaderSource(x,src);gl.compileShader(x);gl.attachShader(prog,x);};
+  sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 v;void main(){v=p;gl_Position=vec4(p,0,1);}');
+  sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 v;uniform sampler2D t;uniform float y,x,a,f;
+  void main(){vec3 d=normalize(vec3(v.x*a*f,v.y*f,1.));
+  d=vec3(d.x,d.y*cos(x)+d.z*sin(x),d.z*cos(x)-d.y*sin(x));
+  d=vec3(d.x*cos(y)+d.z*sin(y),d.y,d.z*cos(y)-d.x*sin(y));
+  gl_FragColor=texture2D(t,vec2(fract(.5+atan(d.x,d.z)/6.2831853),.5-asin(d.y)/3.14159265));}`);
+  gl.linkProgram(prog);gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  for(const [k,val] of [['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE'],['MIN_FILTER','LINEAR']])gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[val]);
+  return true;
+}
+function draw(){
+  if($('tour').hidden||!scene)return;
+  const w=cv.clientWidth,h=cv.clientHeight,r=Math.min(devicePixelRatio,2);
+  cv.width=w*r;cv.height=h*r;gl.viewport(0,0,cv.width,cv.height);
+  const U=n=>gl.getUniformLocation(prog,n);
+  gl.uniform1f(U('y'),yaw*RAD);gl.uniform1f(U('x'),pitch*RAD);gl.uniform1f(U('a'),w/h);gl.uniform1f(U('f'),FOV);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  [...$('spots').children].forEach((b,i)=>{
+    const s=SCENES[scene].spots[i],Y=(s[1]/2576-.5)*360*RAD-yaw*RAD,P=(.5-s[2]/1288)*180*RAD,X=pitch*RAD;
+    const x=Math.cos(P)*Math.sin(Y),y0=Math.sin(P),z0=Math.cos(P)*Math.cos(Y);
+    const y=y0*Math.cos(X)-z0*Math.sin(X),z=z0*Math.cos(X)+y0*Math.sin(X);
+    b.hidden=z<.2;
+    b.style.left=(x/z/(FOV*w/h)+1)*50+'%';b.style.top=(1-y/z/FOV)*50+'%';
+  });
+}
+function show(name){
+  const img=new Image(),ticket=++loading;
+  img.onload=()=>{
+    if(ticket!==loading)return;
+    scene=name;const s=SCENES[name];yaw=s.yaw;pitch=-8;
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+    $('spots').replaceChildren(...s.spots.map(([to,,,label])=>{
+      const b=document.createElement('button');b.className='spot';b.setAttribute('aria-label','Ir a '+label);
+      b.innerHTML='<span>'+label+'</span>';b.onclick=()=>show(to);return b;
+    }));
+    $('map').querySelectorAll('i').forEach(i=>i.classList.toggle('on',i.dataset.s===name));
+    draw();
+  };
+  img.src=SCENES[name].img;
+}
+for(const [k,s] of Object.entries(SCENES)){
+  const i=document.createElement('i');i.dataset.s=k;i.style.left=s.map[0]+'%';i.style.top=s.map[1]+'%';$('map').appendChild(i);
+}
+$('go').onclick=()=>{
+  if(floor+unit[0]!=='4C')return;
+  $('tour').hidden=false;
+  if(!gl&&!initGL()){$('tour').hidden=true;$('go').textContent='Este dispositivo no admite 360';return;}
+  show('estar');
+};
+$('exit').onclick=()=>{$('tour').hidden=true;loading++;};
+$('tmap').onclick=()=>{const m=$('map');m.hidden=!m.hidden;$('tmap').textContent=m.hidden?'Ver plano':'Ocultar plano';};
+$('tour').onpointerdown=e=>{if(!e.target.closest('button'))drag=[e.clientX,e.clientY];};
+addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);
+addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const k=80/cv.clientHeight;
+  yaw-=(e.clientX-drag[0])*k;pitch=Math.max(-60,Math.min(60,pitch+(e.clientY-drag[1])*k));
+  drag=[e.clientX,e.clientY];draw();
+});
+addEventListener('resize',draw);
+loadSheet();
 function setNight(on){
   mode.setAttribute('aria-checked',on);night.classList.toggle('on',on);
 }
@@ -150,6 +273,6 @@ $('enter').onclick=()=>go('g0',0);
 $('next').onclick=()=>go('v'+view+(view+1)%5,(view+1)%5);
 $('prev').onclick=()=>go('r'+(view+4)%5+view,(view+4)%5);
 mode.onclick=()=>setNight(mode.getAttribute('aria-checked')!=='true');
-addEventListener('keydown',e=>{if(view===null)return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();});
+addEventListener('keydown',e=>{if(view===null||!$('tour').hidden)return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();});
 preload();
 </script></body></html>
